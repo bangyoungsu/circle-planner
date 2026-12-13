@@ -198,3 +198,16 @@ main{max-width:620px;margin:0 auto;padding:8px 12px}
 
 .tctl input[type=time]::-webkit-calendar-picker-indicator{display:none}
 .tctl input[type=time]::-webkit-datetime-edit{padding:0;justify-content:center}
+
+/* 전체화면(집중) 모드 */
+#fsBtn{font-size:20px}
+.fs-exit{display:none}
+body.focus{padding:0}
+body.focus .top,body.focus .tplbar,body.focus main>section:not(.dial-card),body.focus .banner,body.focus .foot,body.focus .fab,body.focus #emptyHint{display:none!important}
+body.focus main{max-width:none;min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) 6px env(safe-area-inset-bottom);display:flex;align-items:center;justify-content:center}
+body.focus .dial-card{background:transparent;box-shadow:none;width:100%;margin:0;padding:0}
+body.focus #dial{max-height:calc(100dvh - 56px);margin:0 auto}
+body.focus .progress-line{max-width:520px;margin:0 auto}
+body.focus .fs-exit{display:flex;align-items:center;justify-content:center;position:fixed;z-index:30;
+  top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:42px;height:42px;padding:0;border-radius:50%;
+  font-size:18px;background:color-mix(in srgb,var(--card) 80%,transparent);opacity:.75}

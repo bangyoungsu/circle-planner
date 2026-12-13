@@ -859,7 +859,35 @@ function toast(msg) {
   const el = $('#toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2200);
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheets(); $('#alarmPop').hidden = true; } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheets(); $('#alarmPop').hidden = true; if (document.body.classList.contains('focus') && !fsElement()) exitFocus(); } });
+
+/* ================= 전체화면(집중) 모드 ================= */
+let wakeLock = null;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
+}
+async function enterFocus() {
+  closeSheets();
+  document.body.classList.add('focus');
+  window.scrollTo(0, 0);
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req) { try { await req.call(el, { navigationUI: 'hide' }); } catch {} }
+  keepAwake();
+  renderDial();
+}
+function exitFocus() {
+  document.body.classList.remove('focus');
+  if (fsElement()) { try { const r = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (r && r.catch) r.catch(() => {}); } catch {} }
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  renderDial();
+}
+$('#fsBtn').addEventListener('click', enterFocus);
+$('#fsExit').addEventListener('click', exitFocus);
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(ev, () => { if (!fsElement() && document.body.classList.contains('focus') && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) exitFocus(); });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('focus')) keepAwake(); });
 
 /* ================= 시작 ================= */
 render();
