@@ -1,5 +1,5 @@
 // 24시간 원형 생활계획표 — 서비스 워커 (오프라인 캐시 + 알림 클릭 처리)
-const CACHE = 'cp24-v1';
+const CACHE = 'cp24-v2';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',

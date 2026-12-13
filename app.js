@@ -41,44 +41,9 @@ const LS = {
   del(k) { localStorage.removeItem(PFX + k); },
 };
 
-/* ================= 기본틀 ================= */
-const T = s => parseT(s);
-const DEFAULT_TPL = {
-  weekday: [
-    ['23:30', '07:00', '수면', 'sleep'],
-    ['07:00', '07:10', '스트레칭', 'exercise'],
-    ['07:10', '07:30', '씻고 준비', 'life'],
-    ['07:30', '08:00', '아침 식사', 'meal'],
-    ['08:00', '09:00', '출근', 'move'],
-    ['09:00', '12:00', '오전 업무', 'work'],
-    ['12:00', '13:00', '점심', 'meal'],
-    ['13:00', '18:00', '오후 업무', 'work'],
-    ['18:00', '19:00', '퇴근', 'move'],
-    ['19:00', '19:40', '저녁 식사', 'meal'],
-    ['19:40', '20:40', '운동', 'exercise'],
-    ['20:40', '22:00', '자기계발', 'growth'],
-    ['22:00', '23:00', '휴식', 'rest'],
-    ['23:00', '23:30', '정리·내일 계획', 'life'],
-  ],
-  weekend: [
-    ['00:00', '08:30', '수면', 'sleep'],
-    ['08:30', '09:30', '아침·여유', 'meal'],
-    ['09:30', '11:00', '운동', 'exercise'],
-    ['11:00', '12:00', '집안일', 'life'],
-    ['12:00', '13:00', '점심', 'meal'],
-    ['13:00', '17:00', '자유 시간', 'rest'],
-    ['17:00', '18:30', '자기계발', 'growth'],
-    ['18:30', '19:30', '저녁', 'meal'],
-    ['19:30', '22:30', '휴식', 'rest'],
-    ['22:30', '23:15', '다음 주 계획', 'growth'],
-    ['23:15', '24:00', '잠자리 준비', 'life'],
-  ],
-};
-function getTemplate(kind) {
-  const saved = LS.get('tpl:' + kind, null);
-  if (saved && saved.length) return saved;
-  return DEFAULT_TPL[kind].map(([s, e, title, cat]) => ({ start: mod(T(s === '24:00' ? '00:00' : s)), end: e === '24:00' ? 0 : T(e), title, cat }));
-}
+/* ================= 기본틀 (사용자가 직접 저장) ================= */
+function getTemplate(kind) { return LS.get('tpl:' + kind, []) || []; }
+const TPL_NAME = { weekday: '평일', weekend: '주말' };
 const instantiate = list => list.map(x => ({ id: uid(), start: x.start, end: x.end, title: x.title, cat: x.cat, done: false, alarm: x.alarm !== false }));
 
 /* ================= 날짜별 데이터 ================= */
@@ -93,7 +58,7 @@ function saveDay(key, d) {
 
 /* ================= 설정 ================= */
 const settings = Object.assign(
-  { alarms: false, lead: 0, endAlarm: false, hourly: false, sound: true, vibrate: true, seeded: false },
+  { alarms: false, lead: 0, endAlarm: false, hourly: false, sound: true, vibrate: true },
   LS.get('settings', {})
 );
 const saveSettings = () => LS.set('settings', settings);
@@ -103,13 +68,22 @@ let curKey = todayKey();
 let day = getDay(curKey);
 let lastToday = curKey;
 
-if (!settings.seeded) {         // 첫 실행: 오늘 날짜에 예시 기본틀 채우기
-  settings.seeded = true; saveSettings();
-  if (!day.items.length) {
-    day.items = instantiate(getTemplate(isWeekend(curKey) ? 'weekend' : 'weekday'));
-    day.todos = [{ id: uid(), text: '할 일을 여기에 추가해 보세요', done: false }];
-    saveDay(curKey, day);
+// 이전 버전이 첫 실행 때 자동으로 넣은 예시 일정·할 일을 한 번 정리
+if (!settings.cleanedSeed) {
+  const SAMPLE = new Set(['수면', '스트레칭', '씻고 준비', '아침 식사', '출근', '오전 업무', '점심', '오후 업무', '퇴근', '저녁 식사', '운동', '자기계발', '휴식', '정리·내일 계획',
+    '아침·여유', '집안일', '자유 시간', '저녁', '다음 주 계획', '잠자리 준비']);
+  const SAMPLE_TODO = '할 일을 여기에 추가해 보세요';
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i);
+    if (!k || !k.startsWith(PFX + 'day:')) continue;
+    const key = k.slice((PFX + 'day:').length), d = getDay(key);
+    if (!d.todos.some(t => t.text === SAMPLE_TODO)) continue;
+    d.todos = d.todos.filter(t => t.text !== SAMPLE_TODO);
+    if (d.items.length >= 11 && d.items.every(it => SAMPLE.has(it.title) && !it.done)) d.items = [];
+    saveDay(key, d);
   }
+  settings.cleanedSeed = true; saveSettings();
+  day = getDay(curKey);
 }
 
 function setDate(key) { curKey = key; day = getDay(key); render(); }
@@ -389,7 +363,7 @@ function hubText(today, nm, cur) {
       o.push(T(fit.lines.length > 1 ? 37 : 31, 'hub-small', `${fmtDur(left)} 남음`));
     } else {
       o.push(T(9, 'hub-title', '빈 시간', 'fill="var(--muted)"'));
-      const next = sorted().map(it => ({ it, wait: mod(it.start - nm) })).sort((a, b) => a.wait - b.wait)[0];
+      const next = sorted().filter(it => !it.done).map(it => ({ it, wait: mod(it.start - nm) })).sort((a, b) => a.wait - b.wait)[0];
       if (next) {
         const fit = fitLines(`다음: ${next.it.title}`, [9, 8.5], 400, 98, 1);
         o.push(T(26, 'hub-small', fit.lines[0], `font-size="${fit.fs}"`));
@@ -434,32 +408,8 @@ function renderProgress() {
   $('#pText').textContent = n ? `일정 완료 ${nd}/${n} (${pct}%)${td}` : `일정 없음${td}`;
   $('#emptyHint').hidden = !!n;
 }
-function renderList() {
-  const ul = $('#itemList');
+function renderOverlap() {
   const items = sorted();
-  const cur = isToday() ? currentItem(nowMin()) : null;
-  const rows = items.map(it => ({ type: 'item', start: it.start, it }));
-  for (const g of gaps(items)) rows.push({ type: 'gap', start: g.start, g });
-  if (!items.length) rows.push({ type: 'gap', start: 0, g: { start: isToday() ? Math.ceil(nowMin() / 10) * 10 % DAY : 9 * 60, end: null, dur: 0 } });
-  rows.sort((a, b) => a.start - b.start || (a.type === 'gap' ? 1 : -1));
-  ul.innerHTML = rows.map(r => {
-    if (r.type === 'gap') {
-      const g = r.g;
-      return g.end == null
-        ? `<li class="gap" data-gap="${g.start}" data-gapend=""><b>＋</b> 첫 일정 추가하기</li>`
-        : `<li class="gap" data-gap="${g.start}" data-gapend="${g.end}"><b>＋</b> ${fmt(g.start)}–${fmtEnd(g.end)} 빈 시간 (${fmtDur(g.dur)}) 추가</li>`;
-    }
-    const it = r.it, c = catOf(it.cat), d = durOf(it.start, it.end);
-    const ov = overlapsOf(it, items).length;
-    return `<li class="item ${it.done ? 'done' : ''} ${cur && cur.id === it.id ? 'cur' : ''}" data-id="${it.id}">
-      <label class="chk" data-stop><input type="checkbox" data-done="${it.id}" ${it.done ? 'checked' : ''} aria-label="완료"></label>
-      <span class="bar" style="background:${c.color}"></span>
-      <div class="main"><div class="t">${esc(it.title)}${cur && cur.id === it.id ? '<span class="badge">진행 중</span>' : ''}${ov ? '<span class="badge ov">겹침</span>' : ''}</div>
-      <div class="sub">${fmt(it.start)}–${fmtEnd(it.end)} · ${fmtDur(d)} · ${c.name}</div></div>
-      <span class="bell ${it.alarm === false ? 'off' : ''}">🔔</span></li>`;
-  }).join('');
-  $('#listCount').textContent = items.length ? `${items.length}개` : '';
-
   // 겹침 배너
   const pairs = [];
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
@@ -491,19 +441,20 @@ function renderTodos() {
       <span>${esc(t.text)}</span><button class="del" data-tdel="${t.id}" aria-label="삭제">×</button></li>`).join('')
     : '<li class="todo-empty">아직 할 일이 없어요</li>';
 }
-function render() { renderHeader(); renderDial(); renderProgress(); renderList(); renderSummary(); renderTodos(); }
+function render() { renderHeader(); renderDial(); renderProgress(); renderOverlap(); renderSummary(); renderTodos(); }
 
 /* ================= 편집 시트 ================= */
 let draft = null;
 const sheet = $('#sheet');
 function openSheet(it, preset) {
-  if (it) draft = { id: it.id, title: it.title, cat: it.cat, start: it.start, end: it.end, alarm: it.alarm !== false };
-  else draft = Object.assign({ id: null, title: '', cat: 'work', start: 9 * 60, end: 10 * 60, alarm: true }, preset || {});
+  if (it) draft = { id: it.id, title: it.title, cat: it.cat, start: it.start, end: it.end, alarm: it.alarm !== false, done: !!it.done };
+  else draft = Object.assign({ id: null, title: '', cat: 'work', start: 9 * 60, end: 10 * 60, alarm: true, done: false }, preset || {});
   const d = durOf(draft.start, draft.end);
   draft.split = mod(draft.start + Math.max(1, Math.round(d / 2 / 5) * 5));
   $('#sheetTitle').textContent = it ? '일정 편집' : '새 일정';
   $('#fTitle').value = draft.title;
   $('#fAlarm').checked = draft.alarm;
+  $('#fDone').checked = draft.done;
   $('#btnDelete').hidden = !it;
   $('#splitSec').hidden = !it;
   $('#fCats').innerHTML = CATS.map(c => `<button type="button" data-cat="${c.id}"><i style="background:${c.color}"></i>${c.name}</button>`).join('');
@@ -535,7 +486,7 @@ function syncSheet() {
     ? `앞: ${fmt(draft.start)}–${fmt(draft.split)} (${fmtDur(rel)}) / 뒤: ${fmt(draft.split)}–${fmtEnd(draft.end)} (${fmtDur(d - rel)})`
     : '<span style="color:var(--danger)">나누는 시각은 시작과 종료 사이여야 해요</span>';
 }
-function readDraft() { draft.title = $('#fTitle').value.trim(); draft.alarm = $('#fAlarm').checked; }
+function readDraft() { draft.title = $('#fTitle').value.trim(); draft.alarm = $('#fAlarm').checked; draft.done = $('#fDone').checked; }
 function saveDraft() {
   readDraft();
   if (!durOf(draft.start, draft.end)) { toast('시작과 종료 시각이 같을 수 없어요'); return false; }
@@ -544,10 +495,10 @@ function saveDraft() {
     const it = day.items.find(i => i.id === draft.id);
     if (it) {
       if (it.start !== draft.start) clearFired(it.id);
-      Object.assign(it, { title, cat: draft.cat, start: draft.start, end: draft.end, alarm: draft.alarm });
+      Object.assign(it, { title, cat: draft.cat, start: draft.start, end: draft.end, alarm: draft.alarm, done: draft.done });
     }
   } else {
-    day.items.push({ id: uid(), title, cat: draft.cat, start: draft.start, end: draft.end, done: false, alarm: draft.alarm });
+    day.items.push({ id: uid(), title, cat: draft.cat, start: draft.start, end: draft.end, done: draft.done, alarm: draft.alarm });
   }
   const ov = overlapsOf(draft, day.items).length;
   commit();
@@ -613,15 +564,6 @@ $('#dial').addEventListener('click', e => {
     openNewAt(m, g ? g.end : null);
   }
 });
-$('#itemList').addEventListener('click', e => {
-  const cb = e.target.closest('[data-done]');
-  if (cb) { const it = day.items.find(i => i.id === cb.dataset.done); if (it) { it.done = cb.checked; commit(); if (it.done) toast(`✓ ${it.title} 완료!`); } return; }
-  if (e.target.closest('[data-stop]')) return;
-  const g = e.target.closest('[data-gap]');
-  if (g) { const s = Number(g.dataset.gap), ge = g.dataset.gapend === '' ? null : Number(g.dataset.gapend); openNewAt(s, ge); return; }
-  const row = e.target.closest('[data-id]');
-  if (row) { const it = day.items.find(i => i.id === row.dataset.id); if (it) openSheet(it); }
-});
 $('#fab').addEventListener('click', () => {
   const items = sorted();
   let s = isToday() ? Math.ceil(nowMin() / 5) * 5 % DAY : 9 * 60;
@@ -666,9 +608,18 @@ function replaceItems(newItems, msg) {
   if (day.items.length && !confirm('지금 날짜의 일정을 모두 바꿀까요?\n(할 일 목록은 유지됩니다)')) return;
   day.items = newItems; commit(); toast(msg);
 }
+function saveTemplate(kind) {
+  LS.set('tpl:' + kind, sorted().map(({ start, end, title, cat, alarm }) => ({ start, end, title, cat, alarm })));
+  toast(`${TPL_NAME[kind]} 기본틀로 저장했어요`);
+}
 document.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => {
-  const kind = b.dataset.tpl;
-  replaceItems(instantiate(getTemplate(kind)), `${kind === 'weekday' ? '평일' : '주말'} 기본틀을 불러왔어요`);
+  const kind = b.dataset.tpl, tpl = getTemplate(kind);
+  if (!tpl.length) {
+    if (day.items.length) { if (confirm(`아직 ${TPL_NAME[kind]} 기본틀이 없어요.\n지금 이 날의 일정을 ${TPL_NAME[kind]} 기본틀로 저장할까요?`)) saveTemplate(kind); }
+    else toast(`${TPL_NAME[kind]} 기본틀이 비어 있어요. 일정을 만든 뒤 저장해 주세요`);
+    return;
+  }
+  replaceItems(instantiate(tpl), `${TPL_NAME[kind]} 기본틀을 불러왔어요`);
 }));
 $('#copyPrev').addEventListener('click', () => {
   const prev = getDay(addDays(curKey, -1));
@@ -727,13 +678,12 @@ $('#btnTest').addEventListener('click', () => { unlockAudio(); fireAlarm('알림
 document.querySelectorAll('[data-savetpl]').forEach(b => b.addEventListener('click', () => {
   if (!day.items.length) { toast('저장할 일정이 없어요'); return; }
   const kind = b.dataset.savetpl;
-  if (!confirm(`현재 일정을 ${kind === 'weekday' ? '평일' : '주말'} 기본틀로 저장할까요?`)) return;
-  LS.set('tpl:' + kind, sorted().map(({ start, end, title, cat, alarm }) => ({ start, end, title, cat, alarm })));
-  toast('기본틀로 저장했어요');
+  if (getTemplate(kind).length && !confirm(`기존 ${TPL_NAME[kind]} 기본틀을 지금 일정으로 바꿀까요?`)) return;
+  saveTemplate(kind);
 }));
 $('#btnResetTpl').addEventListener('click', () => {
-  if (!confirm('평일/주말 기본틀을 처음 예시 상태로 되돌릴까요?')) return;
-  LS.del('tpl:weekday'); LS.del('tpl:weekend'); toast('기본틀을 초기화했어요');
+  if (!confirm('저장해 둔 평일·주말 기본틀을 모두 지울까요?')) return;
+  LS.del('tpl:weekday'); LS.del('tpl:weekend'); toast('기본틀을 지웠어요');
 });
 
 /* 백업 */
@@ -897,7 +847,7 @@ function tick() {
     if (wasToday) { setDate(tk); return; }
   }
   const nm = nowMin();
-  if (nm !== lastTickMin) { lastTickMin = nm; if (isToday()) { renderDial(); renderList(); } }
+  if (nm !== lastTickMin) { lastTickMin = nm; if (isToday()) renderDial(); }
   alarmTick();
 }
 setInterval(tick, 5000);
