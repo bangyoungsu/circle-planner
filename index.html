@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>24시간 원형 생활계획표</title>
+<meta name="description" content="분 단위로 하루를 계획하는 24시간 원형 생활계획표">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171b" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="하루원">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="datebar">
+    <button class="icon-btn" id="prevDay" aria-label="이전 날">‹</button>
+    <label class="date-title" for="datePick">
+      <span id="dateLabel"></span>
+      <span class="rel" id="relBadge"></span>
+      <input type="date" id="datePick" aria-label="날짜 선택">
+    </label>
+    <button class="icon-btn" id="nextDay" aria-label="다음 날">›</button>
+    <button class="icon-btn gear" id="openSettings" aria-label="설정">⚙︎</button>
+  </div>
+  <div class="seg" role="tablist">
+    <button data-jump="-1">어제</button>
+    <button data-jump="0">오늘</button>
+    <button data-jump="1">내일</button>
+  </div>
+</header>
+
+<main>
+  <div class="tplbar" id="tplbar">
+    <button data-tpl="weekday">📋 평일 기본틀 불러오기</button>
+    <button data-tpl="weekend">🌿 주말 기본틀 불러오기</button>
+    <button id="copyPrev">⧉ 어제 일정 복사</button>
+    <button id="clearDay" class="ghost">비우기</button>
+  </div>
+
+  <section class="card dial-card">
+    <div class="dial-wrap">
+      <svg id="dial" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="24시간 원형 계획표"></svg>
+    </div>
+    <div class="progress-line">
+      <div class="pbar"><i id="pFill"></i></div>
+      <span id="pText"></span>
+    </div>
+    <div id="emptyHint" class="empty-hint" hidden>
+      아직 계획이 없어요. 위에서 <b>기본틀</b>을 불러오거나, 원의 빈 곳이나 <b>＋</b> 버튼을 눌러 일정을 추가하세요.
+    </div>
+  </section>
+
+  <div id="overlapBanner" class="banner warn" hidden></div>
+
+  <section class="card">
+    <h2><span id="todoTitle">오늘 해야 할 일</span> <small id="todoCount"></small></h2>
+    <form id="todoForm" class="todo-form" autocomplete="off">
+      <input id="todoInput" placeholder="할 일을 입력하세요" enterkeyhint="done">
+      <button class="primary">추가</button>
+    </form>
+    <ul id="todoList" class="todo-list"></ul>
+  </section>
+
+  <section class="card">
+    <h2>시간표 <small id="listCount"></small></h2>
+    <ul id="itemList" class="item-list"></ul>
+  </section>
+
+  <section class="card">
+    <h2>하루 비중</h2>
+    <div class="stack" id="stack"></div>
+    <ul id="sumList" class="sum-list"></ul>
+  </section>
+
+  <p class="foot">데이터는 이 기기(브라우저)에만 저장됩니다 · 설정에서 백업할 수 있어요</p>
+</main>
+
+<button class="fab" id="fab" aria-label="일정 추가">＋</button>
+
+<!-- 일정 편집 시트 -->
+<div class="sheet" id="sheet" hidden>
+  <div class="backdrop" data-close></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grab"></div>
+    <h3 id="sheetTitle">일정</h3>
+    <input id="fTitle" class="txt" placeholder="일정 이름 (예: 영어 공부)" maxlength="40">
+    <div id="fCats" class="chips"></div>
+
+    <div class="tfield">
+      <div class="tlabel">시작</div>
+      <div class="tctl">
+        <button data-adj="start:-5">−5분</button><button data-adj="start:-1">−1분</button>
+        <input type="time" id="fStart" step="60" required>
+        <button data-adj="start:1">+1분</button><button data-adj="start:5">+5분</button>
+      </div>
+    </div>
+    <div class="tfield">
+      <div class="tlabel">종료</div>
+      <div class="tctl">
+        <button data-adj="end:-5">−5분</button><button data-adj="end:-1">−1분</button>
+        <input type="time" id="fEnd" step="60" required>
+        <button data-adj="end:1">+1분</button><button data-adj="end:5">+5분</button>
+      </div>
+    </div>
+    <div id="fInfo" class="finfo"></div>
+
+    <label class="switch-row"><input type="checkbox" id="fAlarm"><span>🔔 시작 시각 알림</span></label>
+
+    <section id="splitSec" class="split">
+      <div class="sec-title">✂️ 시간 쪼개기 <small>이 일정을 원하는 분 시점에서 둘로 나눕니다</small></div>
+      <div class="tctl">
+        <button data-adj="split:-5">−5분</button><button data-adj="split:-1">−1분</button>
+        <input type="time" id="fSplit" step="60">
+        <button data-adj="split:1">+1분</button><button data-adj="split:5">+5분</button>
+      </div>
+      <div id="splitHint" class="hint"></div>
+      <button id="btnSplit" class="wide">이 시각 기준으로 둘로 나누기</button>
+    </section>
+
+    <div class="actions">
+      <button id="btnDelete" class="danger">삭제</button>
+      <span class="sp"></span>
+      <button data-close>취소</button>
+      <button id="btnSave" class="primary">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 설정 시트 -->
+<div class="sheet" id="settings" hidden>
+  <div class="backdrop" data-close></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="grab"></div>
+    <h3 id="setTitle">설정</h3>
+
+    <div class="set-group">
+      <div class="sec-title">🔔 알림</div>
+      <label class="switch-row"><input type="checkbox" id="sAlarms"><span>일정 시작 알림 켜기</span></label>
+      <div class="set-row">
+        <span>알림 시점</span>
+        <select id="sLead">
+          <option value="0">정각(시작할 때)</option>
+          <option value="1">1분 전</option>
+          <option value="3">3분 전</option>
+          <option value="5">5분 전</option>
+          <option value="10">10분 전</option>
+          <option value="15">15분 전</option>
+          <option value="30">30분 전</option>
+        </select>
+      </div>
+      <label class="switch-row"><input type="checkbox" id="sEndAlarm"><span>일정 종료 시각에도 알림</span></label>
+      <label class="switch-row"><input type="checkbox" id="sHourly"><span>매 정시 알림(시보)</span></label>
+      <label class="switch-row"><input type="checkbox" id="sSound"><span>소리</span></label>
+      <label class="switch-row"><input type="checkbox" id="sVibrate"><span>진동 (안드로이드)</span></label>
+      <div class="btn-row">
+        <button id="btnPerm">시스템 알림 권한 허용</button>
+        <button id="btnTest">알림 테스트</button>
+      </div>
+      <div id="permState" class="hint"></div>
+      <div class="hint">
+        웹앱은 화면이 꺼져 있거나 앱이 완전히 종료되면 운영체제 정책상 정시 알림을 보장할 수 없어요.
+        확실한 알람이 필요하면 아래 <b>캘린더로 내보내기</b>를 사용하세요. 각 일정이 알림 포함 캘린더 이벤트로 등록됩니다.
+      </div>
+      <button id="btnIcs" class="wide">📅 이 날 일정 캘린더(.ics)로 내보내기</button>
+    </div>
+
+    <div class="set-group">
+      <div class="sec-title">📋 기본틀</div>
+      <div class="hint">지금 보고 있는 날짜의 일정을 기본틀로 저장해 두면 다음부터 버튼 한 번으로 불러올 수 있어요.</div>
+      <div class="btn-row">
+        <button data-savetpl="weekday">현재 일정 → 평일 기본틀</button>
+        <button data-savetpl="weekend">현재 일정 → 주말 기본틀</button>
+      </div>
+      <button id="btnResetTpl" class="ghost wide">기본틀을 처음 상태로 되돌리기</button>
+    </div>
+
+    <div class="set-group">
+      <div class="sec-title">📱 홈 화면에 추가</div>
+      <div id="installHint" class="hint"></div>
+      <button id="btnInstall" class="wide primary" hidden>홈 화면에 앱 설치</button>
+    </div>
+
+    <div class="set-group">
+      <div class="sec-title">💾 백업</div>
+      <div class="btn-row">
+        <button id="btnExport">전체 백업 파일 저장</button>
+        <label class="filebtn">백업 불러오기<input type="file" id="fileImport" accept="application/json,.json"></label>
+      </div>
+    </div>
+
+    <div class="actions"><span class="sp"></span><button data-close class="primary">닫기</button></div>
+  </div>
+</div>
+
+<!-- 알람 팝업 -->
+<div class="alarm-pop" id="alarmPop" hidden>
+  <div class="alarm-card">
+    <div class="alarm-ico">⏰</div>
+    <div id="alarmText" class="alarm-text"></div>
+    <div id="alarmSub" class="alarm-sub"></div>
+    <button id="alarmOk" class="primary wide">확인</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
