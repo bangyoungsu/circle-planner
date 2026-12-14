@@ -882,6 +882,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet
 
 /* ================= 앱 수정사항 메모 ================= */
 $('#openNotes').addEventListener('click', () => {
+  $('#settings').hidden = true;
   $('#notesText').value = LS.get('notes', '');
   $('#notes').hidden = false;
 });
