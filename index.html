@@ -48,12 +48,8 @@
     <div class="dial-wrap">
       <svg id="dial" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="24시간 원형 계획표"></svg>
     </div>
-    <div class="progress-line">
-      <div class="pbar"><i id="pFill"></i></div>
-      <span id="pText"></span>
-    </div>
     <div id="emptyHint" class="empty-hint" hidden>
-      아직 계획이 없어요. 원의 빈 곳이나 <b>＋</b> 버튼을 눌러 일정을 추가하세요. 일정 조각을 누르면 수정·완료 체크·쪼개기를 할 수 있어요. 자주 쓰는 하루는 <b>⚙︎ 설정 → 기본틀</b>에 저장해 두면 다음부터 한 번에 불러와요.
+      아직 계획이 없어요. 원의 빈 곳이나 <b>＋</b> 버튼을 눌러 일정을 추가하세요. 일정 조각을 누르면 수정·쪼개기를 할 수 있어요. 자주 쓰는 하루는 <b>⚙︎ 설정 → 기본틀</b>에 저장해 두면 다음부터 한 번에 불러와요.
     </div>
   </section>
 
@@ -74,7 +70,8 @@
     <ul id="sumList" class="sum-list"></ul>
   </section>
 
-  <p class="foot">데이터는 이 기기(브라우저)에만 저장됩니다 · 설정에서 백업할 수 있어요</p>
+  <p class="foot">데이터는 이 기기(브라우저)에만 저장됩니다 · 설정에서 백업할 수 있어요<br>
+    <button class="foot-link" id="openNotes">✎ 앱 수정사항 메모</button></p>
 </main>
 
 <button class="fab" id="fab" aria-label="일정 추가">＋</button>
@@ -107,7 +104,6 @@
     </div>
     <div id="fInfo" class="finfo"></div>
 
-    <label class="switch-row"><input type="checkbox" id="fDone"><span>✅ 완료</span></label>
     <label class="switch-row"><input type="checkbox" id="fAlarm"><span>🔔 시작 시각 알림</span></label>
 
     <section id="splitSec" class="split">
@@ -127,6 +123,18 @@
       <button data-close>취소</button>
       <button id="btnSave" class="primary">저장</button>
     </div>
+  </div>
+</div>
+
+<!-- 앱 수정사항 메모 시트 -->
+<div class="sheet" id="notes" hidden>
+  <div class="backdrop" data-close></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="notesTitle">
+    <div class="grab"></div>
+    <h3 id="notesTitle">✎ 앱 수정사항 메모</h3>
+    <div class="hint">앱을 쓰다가 고치고 싶은 점을 적어 두세요. 적는 즉시 저장돼요.</div>
+    <textarea id="notesText" class="notes-text" placeholder="예) 알림 소리를 바꾸고 싶다"></textarea>
+    <div class="actions"><button id="notesCopy">전체 복사</button><span class="sp"></span><button data-close class="primary">닫기</button></div>
   </div>
 </div>
 

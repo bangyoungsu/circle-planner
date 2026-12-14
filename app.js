@@ -49,7 +49,7 @@ const instantiate = list => list.map(x => ({ id: uid(), start: x.start, end: x.e
 /* ================= 날짜별 데이터 ================= */
 function getDay(key) {
   const d = LS.get('day:' + key, null);
-  return d ? { items: d.items || [], todos: d.todos || [] } : { items: [], todos: [] };
+  return d ? { items: (d.items || []).map(it => (it.done ? Object.assign({}, it, { done: false }) : it)), todos: d.todos || [] } : { items: [], todos: [] };
 }
 function saveDay(key, d) {
   if (!d.items.length && !d.todos.length) LS.del('day:' + key);
@@ -85,6 +85,28 @@ if (!settings.cleanedSeed) {
   settings.cleanedSeed = true; saveSettings();
   day = getDay(curKey);
 }
+
+/* ================= 못 한 할 일 이월 =================
+   지난 14일 안의 미완료 할 일을 오늘로 옮기고, 원래 날짜에는 '넘김' 표시를 남김 */
+function rollTodos() {
+  const tk = todayKey(), today = getDay(tk), moved = [];
+  for (let i = 14; i >= 1; i--) {
+    const k = addDays(tk, -i);
+    if (!LS.get('day:' + k, null)) continue;
+    const d = getDay(k); let ch = false;
+    for (const t of d.todos) {
+      if (t.done || t.carried) continue;
+      t.carried = tk; ch = true;
+      moved.push({ id: uid(), text: t.text, done: false, from: t.from || k });
+    }
+    if (ch) saveDay(k, d);
+  }
+  if (moved.length) { today.todos = moved.concat(today.todos); saveDay(tk, today); }
+  return moved.length;
+}
+const shortDate = k => { const d = dateOf(k); return `${d.getMonth() + 1}/${d.getDate()}`; };
+let rolledOnStart = rollTodos();
+day = getDay(curKey);
 
 function setDate(key) { curKey = key; day = getDay(key); render(); }
 function commit() { saveDay(curKey, day); render(); }
@@ -398,16 +420,7 @@ function renderHeader() {
   document.querySelectorAll('[data-tpl]').forEach(b => b.classList.toggle('suggest', !day.items.length && (b.dataset.tpl === 'weekend') === we));
   $('#copyPrev').textContent = `⧉ ${relLabel(addDays(curKey, -1)) === '어제' ? '어제' : '전날'} 일정 복사`;
 }
-function renderProgress() {
-  let total = 0, done = 0;
-  for (const it of day.items) { const d = durOf(it.start, it.end); total += d; if (it.done) done += d; }
-  const n = day.items.length, nd = day.items.filter(i => i.done).length;
-  const pct = total ? Math.round(done / total * 100) : 0;
-  $('#pFill').style.width = pct + '%';
-  const td = day.todos.length ? ` · 할 일 ${day.todos.filter(t => t.done).length}/${day.todos.length}` : '';
-  $('#pText').textContent = n ? `일정 완료 ${nd}/${n} (${pct}%)${td}` : `일정 없음${td}`;
-  $('#emptyHint').hidden = !!n;
-}
+function renderProgress() { $('#emptyHint').hidden = !!day.items.length; }
 function renderOverlap() {
   const items = sorted();
   // 겹침 배너
@@ -434,12 +447,17 @@ function renderTodos() {
   const rel = relLabel(curKey);
   const d = dateOf(curKey);
   $('#todoTitle').textContent = ['오늘', '어제', '내일'].includes(rel) ? `${rel} 해야 할 일` : `${d.getMonth() + 1}/${d.getDate()} 해야 할 일`;
-  const n = day.todos.length, nd = day.todos.filter(t => t.done).length;
+  const live = day.todos.filter(t => !t.carried);
+  const n = live.length, nd = live.filter(t => t.done).length;
   $('#todoCount').textContent = n ? `${nd}/${n}` : '';
-  $('#todoList').innerHTML = n ? day.todos.map(t => `<li class="todo ${t.done ? 'done' : ''}">
-      <input type="checkbox" data-todo="${t.id}" ${t.done ? 'checked' : ''} aria-label="완료">
-      <span>${esc(t.text)}</span><button class="del" data-tdel="${t.id}" aria-label="삭제">×</button></li>`).join('')
-    : '<li class="todo-empty">아직 할 일이 없어요</li>';
+  $('#todoList').innerHTML = day.todos.length ? day.todos.map(t => {
+    let tag = '';
+    if (t.carried) tag = `<em class="tag out">→ ${shortDate(t.carried)}로 넘김</em>`;
+    else if (t.from) { const days = dayDiff(t.from, curKey); tag = `<em class="tag in">${shortDate(t.from)}에서 넘어옴${days > 1 ? ` · ${days}일째` : ''}</em>`; }
+    return `<li class="todo ${t.done ? 'done' : ''} ${t.carried ? 'carried' : ''}">
+      <input type="checkbox" data-todo="${t.id}" ${t.done ? 'checked' : ''} ${t.carried ? 'disabled' : ''} aria-label="완료">
+      <span>${esc(t.text)}${tag}</span><button class="del" data-tdel="${t.id}" aria-label="삭제">×</button></li>`;
+  }).join('') : '<li class="todo-empty">아직 할 일이 없어요</li>';
 }
 function render() { renderHeader(); renderDial(); renderProgress(); renderOverlap(); renderSummary(); renderTodos(); }
 
@@ -447,14 +465,13 @@ function render() { renderHeader(); renderDial(); renderProgress(); renderOverla
 let draft = null;
 const sheet = $('#sheet');
 function openSheet(it, preset) {
-  if (it) draft = { id: it.id, title: it.title, cat: it.cat, start: it.start, end: it.end, alarm: it.alarm !== false, done: !!it.done };
-  else draft = Object.assign({ id: null, title: '', cat: 'work', start: 9 * 60, end: 10 * 60, alarm: true, done: false }, preset || {});
+  if (it) draft = { id: it.id, title: it.title, cat: it.cat, start: it.start, end: it.end, alarm: it.alarm !== false };
+  else draft = Object.assign({ id: null, title: '', cat: 'work', start: 9 * 60, end: 10 * 60, alarm: true }, preset || {});
   const d = durOf(draft.start, draft.end);
   draft.split = mod(draft.start + Math.max(1, Math.round(d / 2 / 5) * 5));
   $('#sheetTitle').textContent = it ? '일정 편집' : '새 일정';
   $('#fTitle').value = draft.title;
   $('#fAlarm').checked = draft.alarm;
-  $('#fDone').checked = draft.done;
   $('#btnDelete').hidden = !it;
   $('#splitSec').hidden = !it;
   $('#fCats').innerHTML = CATS.map(c => `<button type="button" data-cat="${c.id}"><i style="background:${c.color}"></i>${c.name}</button>`).join('');
@@ -462,7 +479,7 @@ function openSheet(it, preset) {
   sheet.hidden = false;
   if (!it) setTimeout(() => $('#fTitle').focus(), 250);
 }
-function closeSheets() { sheet.hidden = true; $('#settings').hidden = true; draft = null; }
+function closeSheets() { sheet.hidden = true; $('#settings').hidden = true; $('#notes').hidden = true; draft = null; }
 function syncSheet() {
   $('#fStart').value = fmt(draft.start);
   $('#fEnd').value = fmt(draft.end);
@@ -486,7 +503,7 @@ function syncSheet() {
     ? `앞: ${fmt(draft.start)}–${fmt(draft.split)} (${fmtDur(rel)}) / 뒤: ${fmt(draft.split)}–${fmtEnd(draft.end)} (${fmtDur(d - rel)})`
     : '<span style="color:var(--danger)">나누는 시각은 시작과 종료 사이여야 해요</span>';
 }
-function readDraft() { draft.title = $('#fTitle').value.trim(); draft.alarm = $('#fAlarm').checked; draft.done = $('#fDone').checked; }
+function readDraft() { draft.title = $('#fTitle').value.trim(); draft.alarm = $('#fAlarm').checked; }
 function saveDraft() {
   readDraft();
   if (!durOf(draft.start, draft.end)) { toast('시작과 종료 시각이 같을 수 없어요'); return false; }
@@ -495,10 +512,10 @@ function saveDraft() {
     const it = day.items.find(i => i.id === draft.id);
     if (it) {
       if (it.start !== draft.start) clearFired(it.id);
-      Object.assign(it, { title, cat: draft.cat, start: draft.start, end: draft.end, alarm: draft.alarm, done: draft.done });
+      Object.assign(it, { title, cat: draft.cat, start: draft.start, end: draft.end, alarm: draft.alarm });
     }
   } else {
-    day.items.push({ id: uid(), title, cat: draft.cat, start: draft.start, end: draft.end, done: draft.done, alarm: draft.alarm });
+    day.items.push({ id: uid(), title, cat: draft.cat, start: draft.start, end: draft.end, done: false, alarm: draft.alarm });
   }
   const ov = overlapsOf(draft, day.items).length;
   commit();
@@ -844,7 +861,9 @@ function tick() {
     const wasToday = curKey === lastToday; lastToday = tk;
     // 오래된 알림 기록 정리
     for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(PFX + 'fired:') && k !== PFX + firedKey(tk)) localStorage.removeItem(k); }
-    if (wasToday) { setDate(tk); return; }
+    const n = rollTodos();
+    if (wasToday) { setDate(tk); if (n) toast(`못 한 할 일 ${n}개를 오늘로 옮겼어요`); return; }
+    if (curKey === addDays(tk, -1)) setDate(curKey);
   }
   const nm = nowMin();
   if (nm !== lastTickMin) { lastTickMin = nm; if (isToday()) renderDial(); }
@@ -860,6 +879,19 @@ function toast(msg) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2200);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheets(); $('#alarmPop').hidden = true; if (document.body.classList.contains('focus') && !fsElement()) exitFocus(); } });
+
+/* ================= 앱 수정사항 메모 ================= */
+$('#openNotes').addEventListener('click', () => {
+  $('#notesText').value = LS.get('notes', '');
+  $('#notes').hidden = false;
+});
+$('#notesText').addEventListener('input', e => LS.set('notes', e.target.value));
+$('#notes').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheets(); });
+$('#notesCopy').addEventListener('click', async () => {
+  const v = $('#notesText').value; if (!v.trim()) { toast('적힌 내용이 없어요'); return; }
+  try { await navigator.clipboard.writeText(v); toast('복사했어요'); }
+  catch { $('#notesText').select(); document.execCommand('copy'); toast('복사했어요'); }
+});
 
 /* ================= 전체화면(집중) 모드 ================= */
 let wakeLock = null;
@@ -891,6 +923,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ================= 시작 ================= */
 render();
+if (rolledOnStart && isToday()) toast(`못 한 할 일 ${rolledOnStart}개를 오늘로 옮겼어요`);
 lastTickMin = nowMin();
 if (settings.alarms) markPastAsFiredOnce();
 function markPastAsFiredOnce() {              // 앱을 다시 열었을 때 2분 넘게 지난 알림은 건너뜀
